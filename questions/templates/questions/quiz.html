@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz</title>
+<style>
+body { 
+    background: #222; 
+    color: #fff; 
+    font-family: Arial, sans-serif; 
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px; 
+}
+
+h2 { text-align: center; margin-bottom: 20px; }
+
+#quizArea, #resultArea {
+    width: 100%;
+    max-width: 600px; 
+    background: #333; 
+    padding: 20px; 
+    border-radius: 10px; 
+    box-shadow: 0 0 10px #000;
+    margin-bottom: 20px;
+}
+
+button { 
+    display:block; 
+    margin:10px 0; 
+    padding:10px; 
+    width:100%; 
+    background:#4CAF50; 
+    border:none; 
+    border-radius:5px; 
+    color:white; 
+    font-size:16px; 
+    cursor:pointer; 
+    transition: background 0.3s;
+}
+button:hover { background:#45a049; }
+
+#levelButtons {
+    width: 100%;
+    max-width: 600px;
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 20px;
+}
+
+#levelButtons button {
+    width: 32%;
+}
+
+#stickerContainer {
+    width: 100%;
+    max-width: 600px;
+    text-align: center;
+    margin-top: 10px;
+    display: none; 
+    flex-direction: column;
+    align-items: center;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+}
+
+#stickerContainer.show {
+    opacity: 1;
+}
+
+#stickerContainer img {
+    max-width: 300px;
+    max-height: 300px;
+    border-radius: 10px;
+}
+
+#stickerText {
+    font-size: 24px;
+    font-weight: bold;
+    margin-top: 5px;
+}
+</style>
+</head>
+<body>
+
+<h2>Quiz - Livello: <span id="levelLabel"></span></h2>
+
+<div id="levelButtons">
+    <button onclick="startLevel('easy')">Facile</button>
+    <button onclick="startLevel('hard')">Difficile</button>
+    <button onclick="startLevel('extreme')">Estremo</button>
+</div>
+
+<div id="quizArea" style="display:none;">
+    <p id="questionText"></p>
+    <div id="choices"></div>
+</div>
+
+<div id="stickerContainer">
+    <img id="sticker" src="" alt="sticker">
+    <div id="stickerText"></div>
+</div>
+
+<div id="resultArea" style="display:none;">
+    <p id="scoreText"></p>
+    <form method="POST" action="{% url 'save_result' %}">
+        {% csrf_token %}
+        <input type="hidden" name="score" id="scoreInput">
+        <input type="hidden" name="total" id="totalInput">
+        <input type="hidden" name="level" id="levelInput">
+        <button type="submit">Salva Risultato</button>
+    </form>
+    <button onclick="backToLobby()">Torna ai livelli</button>
+</div>
+
+<script>
+let state = {questions:[], index:0, score:0, level:''};
+
+let correctImages = [
+    "https://i.pinimg.com/736x/52/2a/75/522a75f8b7b1f05cac83a69eea374dd2.jpg",
+    "https://i.pinimg.com/736x/c7/d5/1b/c7d51b69e121c9b9dc17628c1ab5651b.jpg",
+    "https://i.pinimg.com/736x/ac/e9/53/ace95315f847fbd7c90aef976bf94b34.jpg",
+    "https://i.pinimg.com/736x/00/5b/4f/005b4f9314a589e69fd17a7b82cc4b92.jpg",
+    "https://i.pinimg.com/736x/0c/97/62/0c9762d1044fde55cfccc6d3f8abfedb.jpg"
+];
+
+let wrongImages = [
+    "https://i.pinimg.com/736x/a0/0c/6a/a00c6a8d0a0c6aa2f7d7880da64efb9e.jpg",
+    "https://i.pinimg.com/736x/68/72/07/68720764b6456769eb8a493d0f7fec88.jpg",
+    "https://i.pinimg.com/736x/db/b4/92/dbb492d742ee2132af0c0ac57b8a1fe6.jpg",
+    "https://i.pinimg.com/736x/37/5e/65/375e6590bbe40036581032dd1dcbf469.jpg",
+    "https://i.pinimg.com/736x/3d/36/15/3d3615760de2ba25fc397cf9a67fb05b.jpg",
+    "https://i.pinimg.com/736x/84/9e/41/849e417a1ccee11450b0e990c602314d.jpg",
+    "https://i.pinimg.com/1200x/76/27/05/7627054f8eb5e668f583dffe301949e3.jpg",
+    "https://i.pinimg.com/1200x/0a/37/ac/0a37ac9220633ecb416f13647c82fd34.jpg"
+];
+
+let allQuestions = {
+    easy: {{ questions_easy|safe }},
+    hard: {{ questions_hard|safe }},
+    extreme: {{ questions_extreme|safe }}
+};
+
+function startLevel(level){
+    state.level = level;
+    state.questions = allQuestions[level].slice();
+    state.index = 0;
+    state.score = 0;
+    document.getElementById('levelLabel').innerText = level;
+
+    document.getElementById('levelButtons').style.display = 'none';
+    document.getElementById('quizArea').style.display='block';
+    document.getElementById('resultArea').style.display='none';
+    hideSticker();
+    showQuestion();
+}
+
+function showQuestion(){
+    let q = state.questions[state.index];
+    document.getElementById('questionText').innerText = q.text;
+    let div = document.getElementById('choices');
+    div.innerHTML = '';
+
+    for(let i=0;i<q.choices.length;i++){
+        let btn = document.createElement('button');
+        btn.innerText = q.choices[i];
+
+        btn.onclick = function(){
+            if(i === q.answer_index){
+                state.score++;
+                showSticker(true);
+            } else {
+                showSticker(false);
+            }
+
+            let allBtns = div.getElementsByTagName('button');
+            for(let j=0;j<allBtns.length;j++){ allBtns[j].disabled=true; }
+
+            btn.style.backgroundColor = (i === q.answer_index) ? 'green' : 'red';
+
+            setTimeout(nextQ, 1200);
+        }
+
+        div.appendChild(btn);
+    }
+}
+
+function nextQ(){
+    state.index++;
+    hideSticker();
+    if(state.index >= state.questions.length){
+        finishQuiz();
+    } else {
+        showQuestion();
+    }
+}
+
+function finishQuiz(){
+    document.getElementById('quizArea').style.display='none';
+    hideSticker();
+    document.getElementById('resultArea').style.display='block';
+
+    
+    document.getElementById('scoreInput').value = state.score;
+    document.getElementById('totalInput').value = state.questions.length;
+    document.getElementById('levelInput').value = state.level;
+
+   
+    document.getElementById('scoreText').innerText = 
+        'Hai fatto ' + state.score + ' su ' + state.questions.length;
+}
+
+function backToLobby(){
+    document.getElementById('quizArea').style.display='none';
+    document.getElementById('resultArea').style.display='none';
+    document.getElementById('levelButtons').style.display = 'flex';
+}
+
+function showSticker(isCorrect){
+    let container = document.getElementById('stickerContainer');
+    let img = document.getElementById('sticker');
+    let text = document.getElementById('stickerText');
+
+    let images = isCorrect ? correctImages : wrongImages;
+    let randomIndex = Math.floor(Math.random() * images.length);
+    img.src = images[randomIndex];
+    text.innerText = isCorrect ? 'Corretto!' : 'Sbagliato!';
+
+    container.style.display = 'flex';
+    container.classList.add('show');
+
+    setTimeout(function(){
+        container.classList.remove('show');
+        container.style.display = 'none';
+    }, 3000);
+}
+
+function hideSticker(){
+    let container = document.getElementById('stickerContainer');
+    container.classList.remove('show');
+    container.style.display='none';
+}
+</script>
+
+</body>
+</html>
